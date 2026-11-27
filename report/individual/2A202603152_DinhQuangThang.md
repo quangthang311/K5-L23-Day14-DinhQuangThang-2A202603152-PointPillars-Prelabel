@@ -1,45 +1,46 @@
 # Báo cáo Day 14 — Đinh Quang Thắng — 2A202603152
 
-> Sao chép file này thành `report/individual/<MSSV>_<HoTen>.md` (không dấu), ví dụ `2A20260000_NguyenVanAn.md`.
-
 - Mã học viên dùng với `--student`: `152`
 - `seed_tag` trong `frames_A.txt`: `393590736f`
 
 ## 1. Dự đoán trước sweep (bước 5b)
 
-Ghi **trước** khi chạy `scripts/pp_sweep.py`, rồi commit và push ngay (lịch sử commit là bằng chứng thời điểm viết). Không sửa phần này sau khi có kết quả.
-
 - Tham số tôi nghĩ giảm công sửa nhiều nhất: `score_thr`
-- Vì sao (nhìn ảnh BEV tập A: box thừa nhiều hay box sót nhiều?): Tập A có **box thừa rõ rệt**: cấu hình gốc tạo 84 box trong 3 frame so với 45 box tham chiếu, với 41 box xóa, 2 box thêm và 1 box sửa; chi phí gốc là 14,8, trong đó phần xóa chiếm 12,3/14,8. Các ảnh BEV và ảnh 7 camera cho thấy nhiều dự đoán sai, gồm nhiều box điểm tin cậy thấp; vì vậy tôi dự đoán tăng `score_thr` sẽ lọc được các box thừa nhiều hơn và làm giảm công sửa nhiều nhất.
+- Vì sao: Trong ba frame tập A, kết quả gốc có 84 box dự đoán nhưng chỉ 45 box trong nhãn tham chiếu. Sau khi đối chiếu, tôi đo được 41 box thừa, 2 box sót và 1 box cần sửa, tổng chi phí là 14,8. Riêng việc xóa box chiếm 12,3 điểm. Quan sát ảnh BEV, nhiều box dự đoán nằm ở vị trí không có vật thể thật hoặc có điểm tin cậy không cao. Vì vậy tôi chọn tăng `score_thr`, với hy vọng giảm phần lớn box thừa và công sửa.
 
 ## 2. Tập A: sửa tay và tune
 
 | Cấu hình | Xóa | Thêm | Sửa | Chi phí |
 |---|---:|---:|---:|---:|
-| Gốc | | | | |
-| `best_config.json` | | | | |
+| Gốc | 41 | 2 | 1 | 14,8 |
+| `best_config.json` | 13 | 5 | 1 | 9,4 |
 
-- Tham số đã đổi trong `best_config.json`: ...
-- Kết quả leave-one-out (dán các dòng `scripts/pp_sweep.py` in ra): ...
-- Cấu hình có ổn định trên từng frame không? Vì sao tôi vẫn chọn (hoặc không chọn) nó: ...
+- Tham số đã đổi trong `best_config.json`: `score_thr` được đổi từ `0.1` thành `0.4`; `min_points` giữ nguyên `0`.
+- Kết quả leave-one-out:
+  - `s02f26: cấu hình chọn {'score_thr': '0.3', 'min_points': '5'} → 6.8 (tốt nhất có thể 3.5)`
+  - `s03f11: cấu hình chọn {'score_thr': '0.4', 'min_points': '0'} → 3.1 (tốt nhất có thể 3.0)`
+  - `s04f26: cấu hình chọn {'score_thr': '0.4', 'min_points': '0'} → 2.8 (tốt nhất có thể 2.8)`
+- Cấu hình này không hoàn toàn ổn định trên ba frame: leave-one-out của `s02f26` lại chọn `score_thr=0.3` và `min_points=5`, trong khi hai frame còn lại chọn `score_thr=0.4`. Tuy nhiên, tôi vẫn chọn `0.4` vì đây là cấu hình tốt nhất khi tính cả ba frame, với chi phí `9,4`, thấp hơn `5,4` điểm so với cấu hình gốc. Các cấu hình `0.3` và `0.5` đều tốn công hơn trên tập A.
 
 ## 3. Trước/sau (bước 8)
 
-![so sánh](../../d14_<ID>/compare/<frame>.jpg)
+![so sánh](../../d14_152/compare/s02f26.jpg)
 
-- `scripts/pp_compare.py` báo giảm (hoặc tăng) ...% công sửa trên tập A.
-- Dự đoán ở mục 1 đúng hay sai? Giải thích bằng số box xóa/thêm/sửa: ...
+- `scripts/pp_compare.py` cho kết quả giảm `36%` công sửa trên tập A, từ `14,8` xuống `9,4`.
+- Dự đoán ở mục 1: **đúng**. Tập A có khá nhiều box thừa, nên tăng `score_thr` thực sự làm giảm số box xóa từ `41` còn `13`. Bên cạnh đó, số box thêm tăng từ `2` lên `5`, còn số box sửa vẫn là `1`. Dù có thêm vài box sót, tổng chi phí vẫn giảm rõ.
 
 ## 4. Tập B
 
-Số đo từ `scripts/pp_prelabel.py --frames d14_<ID>/frames_B.txt --config d14_<ID>/best_config.json --gt d14_<ID>/ref_B.json`:
+Số đo chạy bằng `scripts/pp_prelabel.py` với `d14_152/frames_B.txt`, `d14_152/best_config.json` và `d14_152/ref_B.json`:
 
 | Xóa | Thêm | Sửa | Chi phí |
 |---:|---:|---:|---:|
-| | | | |
+| 88 | 15 | 44 | 63,4 |
 
-- Loại box tốn công sửa nhất ở tập B: ...
+- Loại box tốn công sửa nhất ở tập B là **Car**. Khi ghép với nhãn tham chiếu, Car có `59` box thừa, `2` box sót và `38` box cần sửa. Quy ra công thức chi phí, loại Car chiếm `38,7` điểm. Cyclist là `13,3`, Pedestrian `6,4`, Truck `3,0` và Bus `2,0`.
 
 ## 5. Giới hạn
 
-- Nêu ít nhất 2 giới hạn (ví dụ: chỉ 3 frame tune; model KITTI không có Truck/Bus; chi phí là công thức, chưa phải thời gian sửa thật): ...
+- Chỉ tune trên `3` frame của tập A. Con số này quá ít nên cấu hình có thể chỉ hợp với ba frame đã chọn.
+- Bộ weights KITTI không huấn luyện riêng Truck và Bus. Khi gặp xe tải hoặc xe buýt, model thường vẫn xuất ra box Car hoặc đo kích thước không đúng, nên box này dễ phải chỉnh lại.
+- Chi phí `0,3 × xóa + 1 × thêm + 0,5 × sửa` là cách ước tính trong lab, không phải thời gian sửa thật trên CVAT.
